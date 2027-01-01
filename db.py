@@ -64,6 +64,23 @@ def _load_env_file(path: Path) -> None:
 _load_env_file(ENV_PATH)
 
 
+def _load_streamlit_secrets() -> None:
+    """On Streamlit Cloud there is no .env file: copy the Secrets into the environment."""
+    try:
+        import streamlit as st
+        for key, value in st.secrets.items():
+            if isinstance(value, (str, int, float)):
+                os.environ.setdefault(key, str(value))
+    except Exception:
+        pass  # no secrets file (normal on your own PC)
+
+
+_load_streamlit_secrets()
+
+# All tables live in this PostgreSQL schema
+SCHEMA = os.getenv("PGSCHEMA", "yestech")
+
+
 def _connection_kwargs() -> Dict[str, Any]:
     """Build psycopg2 connection arguments from the environment."""
     url = os.getenv("DATABASE_URL", "").strip()
@@ -182,6 +199,8 @@ def _cursor(commit: bool = False):
     broken = False
     try:
         with con.cursor(cursor_factory=RealDictCursor) as cur:
+            # per transaction, so it also works with pooled hosts such as Neon
+            cur.execute("SELECT set_config('search_path', %s, true)", (f'"{SCHEMA}", public',))
             yield cur
         if commit:
             con.commit()
@@ -278,7 +297,7 @@ def is_db_valid() -> bool:
     """Verify that crop_records exists, has the full row count (10,000+),
     and contains NO null Year values."""
     try:
-        row = _fetchone("SELECT to_regclass('yestech.crop_records') AS t")
+        row = _fetchone("SELECT to_regclass('crop_records') AS t")
         if not row or row["t"] is None:
             return False
         count = _fetchone("SELECT COUNT(*) AS n FROM crop_records")["n"]
@@ -287,8 +306,8 @@ def is_db_valid() -> bool:
         # Old layout (Tahsil / Total_Kharif_No_Sugar) is not valid any more: init_db()
         # then rebuilds the table from data.csv in the new layout.
         cols = {r["column_name"] for r in _fetchall(
-            "SELECT column_name FROM information_schema.columns "
-            "WHERE table_schema = 'yestech' AND table_name = 'crop_records'")}
+            "SELECT attname AS column_name FROM pg_attribute "
+            "WHERE attrelid = to_regclass('crop_records') AND attnum > 0 AND NOT attisdropped")}
         if not {"taluka", "total_kharif"} <= cols:
             return False
         null_years = _fetchone("SELECT COUNT(*) AS n FROM crop_records WHERE Year IS NULL")["n"]
@@ -338,8 +357,14 @@ def init_db(force: bool = False) -> bool:
     data.csv, cleans it (handling \\N nulls, preserving Year range strings,
     adding Year_Start, normalizing tahsil names) and creates the indexes.
     """
-    if not force and is_db_valid():
-        return True
+    if not force:
+        try:
+            # An existing table is never dropped automatically
+            if _fetchone("SELECT to_regclass('crop_records') AS t")["t"] is not None:
+                return True
+        except Exception as e:
+            print(f"Database not reachable: {e}")
+            return False
 
     if not CSV_PATH.is_file():
         return False
@@ -827,7 +852,7 @@ def get_location_overview(
     for c in season_crops:
         area = crops_summary.get(c, 0.0)
         pct = (area / total_area_ha * 100.0) if total_area_ha > 0 else 0.0
-        individual_crops.append({"crop": c, "area_ha": area, "area_acre": round(area * 2.4, 2), "pct": round(pct, 1)})
+        individual_crops.append({"crop": c, "area_ha": area, "area_acre": round(area * 2.47, 2), "pct": round(pct, 1)})
 
     individual_crops.sort(key=lambda x: x["area_ha"], reverse=True)
 
@@ -856,7 +881,7 @@ def get_location_overview(
         "season": season,
         "year": str(year),
         "total_area_ha": total_area_ha,
-        "total_area_acre": round(total_area_ha * 2.4, 2),
+        "total_area_acre": round(total_area_ha * 2.47, 2),
         "crops": individual_crops,
         "top_crops": individual_crops[:3],
         "sub_locations": sub_locations,
@@ -880,7 +905,7 @@ NDVI_LIMITS = {"ndvi": (0.4, 0.5), "ndwi": (0.4, 0.6), "vci_pct": (35.0, 50.0)}
 def ndvi_table_ready() -> bool:
     """True when the ndvi table exists and has rows."""
     try:
-        row = _fetchone("SELECT to_regclass('yestech.ndvi') AS t")
+        row = _fetchone("SELECT to_regclass('ndvi') AS t")
         if not row or row["t"] is None:
             return False
         return _fetchone("SELECT COUNT(*) AS n FROM ndvi")["n"] > 0
