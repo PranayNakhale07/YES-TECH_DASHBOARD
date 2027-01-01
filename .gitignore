@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+env/
+venv/
+.venv/
+.env
+
+# Database and Data Files
+yestech.db
+data.csv
+
+# IDEs and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# PostgreSQL connection settings for the YES-TECH dashboard
+# (do NOT upload this file to GitHub - add ".env" to .gitignore)
+PGHOST=localhost
+PGPORT=5432
+# Database name is case-sensitive: must match pgAdmin exactly (Yestech)
+PGDATABASE=Yestech
+PGUSER=postgres
+PGPASSWORD=root

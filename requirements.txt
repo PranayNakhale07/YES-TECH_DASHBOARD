@@ -1,0 +1,13 @@
+streamlit>=1.50
+pandas>=2.0
+numpy
+psycopg2-binary
+reportlab>=4.0
+plotly
+matplotlib
+groq
+Pillow
+tifffile
+imagecodecs
+pyproj
+openpyxl
