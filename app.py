@@ -3780,6 +3780,8 @@ def build_report_pdf(values, division, district, tehsil, circle, season, year, c
             d.add(String(left - 7, yy - 3, f"{ymax * k / 4:.2f}", fontName="Helvetica",
                          fontSize=7.5, fillColor=hx("#7b8494"), textAnchor="end"))
         for i, m in enumerate(months):
+            if i % _label_stride(months):
+                continue
             d.add(String(x(i), 11, m, fontName="Helvetica", fontSize=8.5, fillColor=MUTED,
                          textAnchor="middle"))
         for vals, colour in ((ndvi_s, SAGE), (ndwi_s, WATER)):
@@ -3820,8 +3822,9 @@ def build_report_pdf(values, division, district, tehsil, circle, season, year, c
             bw = slot * 0.46
             d.add(Rect(cx - bw / 2, bottom, bw, yr(r) - bottom, rx=2.5, ry=2.5,
                        fillColor=WATER, fillOpacity=0.9, strokeColor=None))
-            d.add(String(cx, 11, m, fontName="Helvetica", fontSize=8.5, fillColor=MUTED,
-                         textAnchor="middle"))
+            if i % _label_stride(months) == 0:
+                d.add(String(cx, 11, m, fontName="Helvetica", fontSize=8.5, fillColor=MUTED,
+                             textAnchor="middle"))
             pts += [cx, ym(mv)]
         d.add(PolyLine(pts, strokeColor=WHITE, strokeWidth=4.6, strokeLineJoin=1, strokeLineCap=1))  # halo
         d.add(PolyLine(pts, strokeColor=GOLD2, strokeWidth=2.2, strokeLineJoin=1, strokeLineCap=1))
@@ -3830,7 +3833,7 @@ def build_report_pdf(values, division, district, tehsil, circle, season, year, c
                          strokeColor=GOLD2, strokeWidth=1.7))
         # rainfall value labels: inside the bar (white) when tall enough, else just above it,
         # so the yellow MAI line / dots never sit on top of the numbers
-        for i, r in enumerate(rain_s):
+        for i, r in enumerate(rain_s if n <= 12 else []):
             cx = left + slot * (i + 0.5)
             if yr(r) - bottom >= 22:
                 d.add(String(cx, yr(r) - 11, str(r), fontName="Helvetica-Bold", fontSize=7.5,
@@ -3909,7 +3912,7 @@ def build_report_pdf(values, division, district, tehsil, circle, season, year, c
         [
             [kpi_card("NDVI · vegetation", values["ndvi"], ndvi_g, values["ndvi"] * 100, cw),
              kpi_card("NDWI · moisture", values["ndwi"], ndwi_g, values["ndwi"] * 200, cw)],
-            [kpi_card("Rainfall · season total", f'{values["rain"]} mm', rain_g, values["rain"] / 12, cw),
+            [kpi_card(values.get("rain_label", "Rainfall · season total"), f'{values["rain"]} mm', rain_g, values["rain"] / 12, cw),
              kpi_card("MAI · adequacy", f'{values["mai"]} %', mai_g, values["mai"], cw)],
             [kpi_card("VCI · vegetation condition", f'{values["vci"]} %', vci_g, values["vci"], W), ""],
         ],
@@ -4154,7 +4157,7 @@ def build_report_pdf(values, division, district, tehsil, circle, season, year, c
                 story += [yt, Spacer(1, 8)]
 
     box = Table(
-        [[Paragraph("Values shown are illustrative demo values used to demonstrate the YES-TECH record book.",
+        [[Paragraph("Test version - not an official government document. Verify values before use.",
                     st_note)]],
         colWidths=[W],
     )
@@ -8245,6 +8248,7 @@ def page_three():
     # data.
     db_tree = load_location_tree_from_db()
     if not db_tree:
+        load_location_tree_from_db.clear()   # try again on the next run
         st.error(
             "⚠️ The database could not be read — no locations to show. "
             "Make sure PostgreSQL is running and the .env settings are correct."
@@ -8538,6 +8542,19 @@ def page_three():
                 crop_label = "All Crops" if crop_sel == ALL_CROPS else crop
 
                 v = make_demo_values(year, season, circle_v, crop, division_v, district_v, tehsil_v)
+                # Reports use the same ndvi-table readings as the record book
+                nd = get_ndvi_book_data(division_v, district_v, tehsil_v, circle_v, season_sel, year_sel)
+                series = ["ndvi_series", "ndwi_series", "rainfall_series", "mai_series"]
+                if (nd is None or len(nd["months"]) < 2 or nd["vci"] is None
+                        or any(x is None for k in series for x in nd[k])):
+                    st.warning("NDVI data for this selection is incomplete, so the report cannot be made.")
+                    return
+                v["months"] = nd["months"]
+                for k, d in zip(series, [3, 3, 0, 1]):
+                    v[k] = [round(x, d) if d else int(round(x)) for x in nd[k]]
+                for k, d in [("ndvi", 3), ("ndwi", 3), ("rain", 0), ("mai", 1), ("vci", 1)]:
+                    v[k] = round(nd[k], d) if d else int(round(nd[k]))
+                v["rain_label"] = nd["rain_label"]
                 area_ha, _area_level = get_crop_area(
                     division_v, district_v, tehsil_v, circle_v, year, season, crop
                 )
@@ -8582,7 +8599,7 @@ def page_three():
                         "NDWI": v["ndwi_series"],
                         "Rainfall_mm": v["rainfall_series"],
                         "MAI_percent": v["mai_series"],
-                        "Crop_Area_ha": [v.get("crop_value")] * len(v["months"]),
+                        "Crop_Area_ha": [v.get("crop_area_ha")] * len(v["months"]),
                         "Data_Source": [v.get("data_source")] * len(v["months"]),
                     }
                 )
