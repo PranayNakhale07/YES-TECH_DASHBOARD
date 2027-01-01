@@ -1,17 +1,13 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
-env/
 venv/
 .venv/
+env/
 .env
-
-# Database and Data Files
-yestech.db
+.streamlit/secrets.toml
 data.csv
-
-# IDEs and OS
+NDVI.csv
+*.dump
 .vscode/
 .idea/
 .DS_Store
