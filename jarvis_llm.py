@@ -47,7 +47,7 @@ _DEAD_MODELS: set = set()    # models Groq answered "does not exist": skipped fo
 
 MAX_TOOL_ROUNDS = 5          # how many tool-call rounds one question may use
 MAX_TOOL_CHARS = 3500        # a tool result sent back to the model is cut at this size (free-tier token limit)
-HA_TO_ACRE = 2.4             # same factor the dashboard uses
+HA_TO_ACRE = 2.47            # same factor the dashboard uses
 
 KHARIF_CROPS = ["Paddy", "Cotton + Tur", "Soybean + Tur", "Soybean + Short Duration Pulses",
                 "Maize + Bajra + Jowar", "Other Kharif Crops"]
@@ -766,7 +766,7 @@ def _run_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 # ----------------------------------------------------------------------------------------------
 def _system_prompt(user_name: str) -> str:
     return f"""You are JARVIS, the AI assistant of the YES-TECH Crop Monitoring System (MRSAC), Maharashtra. You are an expert on this system's crop and satellite data AND a helpful general-knowledge assistant who can answer any question. User: {user_name}. Today: {datetime.now():%d %b %Y}.
-DATA: crop sown area in hectares (1 ha = 2.4 acre). Hierarchy: Division > District > Tehsil (Tahsil/Taluka) > Circle. Seasons: Kharif and Rabi - both use the same year pattern like 2024-25 (2019-20 ... 2025-26). Kharif crops: {', '.join(KHARIF_CROPS)}. Rabi crops: {', '.join(RABI_CROPS)}. Totals: "{TOTAL_CROP['Kharif']}", "{TOTAL_CROP['Rabi']}". Satellite: NDVI (greenness; <0.4 poor, 0.4-0.5 moderate, >=0.5 good), NDWI (water; <0.4 poor, 0.4-0.6 moderate, >=0.6 good), VCI % (<35 poor, 35-50 moderate, >=50 good), MAI (moisture adequacy), rainfall.
+DATA: crop sown area in hectares (1 ha = 2.47 acre). Hierarchy: Division > District > Tehsil (Tahsil/Taluka) > Circle. Seasons: Kharif and Rabi - both use the same year pattern like 2024-25 (2019-20 ... 2025-26). Kharif crops: {', '.join(KHARIF_CROPS)}. Rabi crops: {', '.join(RABI_CROPS)}. Totals: "{TOTAL_CROP['Kharif']}", "{TOTAL_CROP['Rabi']}". Satellite: NDVI (greenness; <0.4 poor, 0.4-0.5 moderate, >=0.5 good), NDWI (water; <0.4 poor, 0.4-0.6 moderate, >=0.6 good), VCI % (<35 poor, 35-50 moderate, >=50 good), MAI (moisture adequacy), rainfall.
 RULES:
 1. Every crop-area, NDVI / NDWI / VCI / MAI and rainfall number of THIS system must come from a tool. Never guess or use memory for those. If a tool says no data, say so (except for the labelled trend-based estimate allowed in Rule 9).
 2. For any place call find_location first, then pass the division/district/tehsil/circle it returns.
